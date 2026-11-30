@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="de-CH">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b5d3b">
+<title>GlutenCheck Schweiz</title>
+<!-- Texterkennung: Tesseract.js 5.1.1 (Worker, Kern und Sprachdaten werden automatisch von jsDelivr geladen) -->
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<!-- Barcode-Scanner (Zusatzfunktion): ZXing 0.21.3 -->
+<script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
+<style>
+/* ===== Grundgestaltung: zuerst fürs Handy, hoher Kontrast, Bedienelemente mind. 48 px ===== */
+:root{
+  --ink:#111820; --muted:#3d4a55; --line:#c9d2d8; --bg:#f3f5f6; --brand:#0b5d3b;
+  --gruen:#0f6b35; --gelb:#ffd21f; --rot:#b3121b; --orange:#a84800; --grau:#3f4a54;
+}
+*{box-sizing:border-box}
+html,body{overflow-x:hidden}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;padding-bottom:64px}
+header{background:var(--brand);color:#fff;padding:18px 16px}
+header h1{margin:0;font-size:24px}
+header p{margin:4px 0 0;font-size:15px;color:#e5f3ea}
+main{max-width:720px;margin:0 auto;padding:14px 12px 24px}
+.karte{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin:0 0 14px}
+h2{font-size:19px;margin:0 0 10px}
+.knoepfe{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button,.dateiknopf{display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:12px 14px;border-radius:12px;border:2px solid var(--brand);background:var(--brand);color:#fff;font:700 17px system-ui,-apple-system,Arial,sans-serif;cursor:pointer;text-align:center;width:100%}
+button.hell,.dateiknopf.hell{background:#fff;color:var(--brand)}
+button:focus-visible,.dateiknopf:focus-within,textarea:focus,input:focus{outline:3px solid #ffb000;outline-offset:2px}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+textarea,input[type=text]{width:100%;min-height:52px;border:2px solid #8a98a3;border-radius:12px;padding:12px;font:17px system-ui,-apple-system,Arial,sans-serif;color:var(--ink);background:#fff}
+textarea{min-height:150px;resize:vertical}
+.hinweis{font-size:15px;color:var(--muted);margin:8px 0}
+#vorschau{display:none;width:100%;max-height:280px;object-fit:contain;background:#e8ecee;border-radius:12px;margin-top:12px}
+
+/* Fortschrittsbalken der Texterkennung */
+#fortschritt{display:none;margin-top:12px}
+.balken{height:16px;background:#dde3e7;border-radius:99px;overflow:hidden;border:1px solid #b9c4cb}
+#balkenFuellung{height:100%;width:0;background:var(--brand);transition:width .2s}
+#fortschrittText{font-size:15px;margin-top:6px}
+
+/* Schalter für das Symbol der durchgestrichenen Ähre */
+.schalter{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:56px;padding:10px 12px;border:2px solid #8a98a3;border-radius:12px;margin:12px 0;cursor:pointer}
+.schalter input{appearance:none;-webkit-appearance:none;flex:0 0 auto;width:62px;height:36px;border-radius:99px;background:#9aa6ae;position:relative;cursor:pointer;margin:0}
+.schalter input::after{content:"";position:absolute;top:4px;left:4px;width:28px;height:28px;border-radius:50%;background:#fff;transition:left .15s}
+.schalter input:checked{background:var(--gruen)}
+.schalter input:checked::after{left:30px}
+
+/* Ergebniskarte über die ganze Bildschirmbreite */
+#ergebnis{display:none;width:100vw;margin:4px 0 14px calc(50% - 50vw);padding:22px 18px;text-align:center}
+#ergebnis .titel{font-size:28px;font-weight:850;line-height:1.2}
+#ergebnis.gruen{background:var(--gruen);color:#fff}
+#ergebnis.gelb{background:var(--gelb);color:#111}
+#ergebnis.rot{background:var(--rot);color:#fff}
+#ergebnis.orange{background:var(--orange);color:#fff}
+#ergebnis.grau{background:var(--grau);color:#fff}
+#ergebnisGrund{font-size:17px;margin-top:10px}
+#ergebnisBegriffe{font-size:16px;margin-top:6px;font-weight:600}
+
+/* Markierte Fundstellen */
+#fundText{white-space:pre-wrap;word-wrap:break-word;font-size:16px;line-height:1.7;background:#fafbfb;border:1px solid var(--line);border-radius:10px;padding:12px}
+mark{border-radius:4px;padding:0 2px;color:#111}
+mark.m-rot{background:#ffb3b3;outline:2px solid #b3121b}
+mark.m-spur{background:#ffd199;outline:2px solid #a84800}
+mark.m-aus{background:#cfe0ff;outline:2px dashed #2952a3}
+mark.m-gf{background:#b8ebc8;outline:2px solid #0f6b35}
+mark.m-lo{background:#fff09a;outline:2px solid #8a7200}
+mark.m-neg{background:#ffb3b3;outline:2px solid #b3121b}
+mark.m-spurbg{background:#fff1df}
+mark.m-ausbg{background:#eaf1ff}
+.legende{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:14px;margin-top:8px}
+.chip{display:inline-block;margin:4px 6px 0 0;padding:4px 10px;border-radius:99px;font-size:15px;border:1px solid #9aa6ae;background:#f4f6f7}
+.chip.rot{border-color:#b3121b;background:#ffe5e5}.chip.spur{border-color:#a84800;background:#fff0de}
+.chip.aus{border-color:#2952a3;background:#e8efff}.chip.gf{border-color:#0f6b35;background:#e2f6e8}
+.chip.lo{border-color:#8a7200;background:#fff7c2}
+
+details{background:#fff;border:1px solid var(--line);border-radius:14px;margin:0 0 14px}
+summary{min-height:52px;display:flex;align-items:center;padding:12px 16px;font-weight:700;font-size:17px;cursor:pointer}
+details>div{padding:0 16px 16px}
+#kamera{display:none;width:100%;border-radius:12px;background:#000;margin-top:10px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:top}
+td.ok{color:#0f6b35;font-weight:800}td.fehler{color:#b3121b;font-weight:800}
+td button{min-height:48px;font-size:14px;padding:8px}
+
+/* Pflichtsatz: immer unten eingeblendet */
+#pflicht{position:fixed;left:0;right:0;bottom:0;background:#111820;color:#fff;text-align:center;font-weight:700;font-size:15px;padding:12px 10px calc(12px + env(safe-area-inset-bottom))}
+@media(max-width:380px){.knoepfe{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>🌾 GlutenCheck Schweiz</h1>
+  <p>Zutatenliste fotografieren – deklarierte Angaben werden nach LIV ausgewertet.</p>
+</header>
+
+<main>
+  <!-- 1. Foto -->
+  <section class="karte">
+    <h2>1. Zutatenliste fotografieren</h2>
+    <div class="knoepfe">
+      <label class="dateiknopf" for="fotoKamera">📷 Foto aufnehmen<input id="fotoKamera" type="file" accept="image/*" capture="environment"></label>
+      <label class="dateiknopf hell" for="fotoGalerie">🖼️ Bild wählen<input id="fotoGalerie" type="file" accept="image/*"></label>
+    </div>
+    <img id="vorschau" alt="Vorschau des Fotos">
+    <div id="fortschritt" aria-live="polite">
+      <div class="balken"><div id="balkenFuellung"></div></div>
+      <div id="fortschrittText"></div>
+    </div>
+    <p class="hinweis">Zutatenverzeichnis und Spurenhinweis scharf, gerade und gut beleuchtet aufnehmen. Das Foto bleibt im Browser und wird nicht gespeichert.</p>
+  </section>
+
+  <!-- 2. Text kontrollieren -->
+  <section class="karte">
+    <h2>2. Erkannten Text kontrollieren</h2>
+    <textarea id="text" placeholder="Hier erscheint der erkannte Text. Du kannst ihn korrigieren oder Zutaten von Hand eingeben." aria-label="Erkannter Text"></textarea>
+    <label class="schalter" for="aehre">
+      <span><strong>Symbol «durchgestrichene Ähre»</strong><br><span class="hinweis" style="margin:0">Einschalten, wenn das Symbol auf der Packung zu sehen ist (die Texterkennung erkennt keine Symbole).</span></span>
+      <input id="aehre" type="checkbox" role="switch">
+    </label>
+    <div class="knoepfe">
+      <button id="neuPruefen">✔ Neu prüfen</button>
+      <button id="zuruecksetzen" class="hell">Zurücksetzen</button>
+    </div>
+  </section>
+
+  <!-- Ergebnis: grosse Farbkarte über die ganze Breite -->
+  <section id="ergebnis" aria-live="polite">
+    <div class="titel" id="ergebnisTitel"></div>
+    <div id="ergebnisGrund"></div>
+    <div id="ergebnisBegriffe"></div>
+  </section>
+
+  <section class="karte" id="fundKarte" style="display:none">
+    <h2>Fundstellen im Text</h2>
+    <div id="fundText"></div>
+    <div class="legende">
+      <span><mark class="m-rot">rot</mark> glutenhaltig</span>
+      <span><mark class="m-spur">orange</mark> Spurenhinweis</span>
+      <span><mark class="m-aus">blau</mark> Ausnahme</span>
+      <span><mark class="m-gf">grün</mark> Glutenfrei-Hinweis</span>
+      <span><mark class="m-lo">gelb</mark> sehr geringer Glutengehalt</span>
+    </div>
+  </section>
+
+  <!-- Zusatz: Barcode -->
+  <details id="barcodeBereich">
+    <summary>▦ Zusatz: Barcode suchen (Open Food Facts)</summary>
+    <div>
+      <p class="hinweis">Sendet nur die Barcode-Nummer an Open Food Facts. Die Daten stammen von Nutzern und können veraltet oder unvollständig sein – das Foto der Packung ist verlässlicher.</p>
+      <div class="knoepfe">
+        <button id="scanStart">Kamera starten</button>
+        <button id="scanStopp" class="hell">Kamera stoppen</button>
+      </div>
+      <video id="kamera" playsinline muted></video>
+      <p id="scanStatus" class="hinweis" aria-live="polite"></p>
+      <input id="barcode" type="text" inputmode="numeric" placeholder="Barcode, z. B. 7610000000000" aria-label="Barcode">
+      <button id="barcodeSuchen" style="margin-top:10px">Produkt suchen</button>
+      <p id="produktInfo" class="hinweis"></p>
+    </div>
+  </details>
+
+  <!-- Selbsttest der Bewertungslogik -->
+  <details>
+    <summary>🧪 Selbsttest der Bewertung</summary>
+    <div>
+      <p class="hinweis">Prüft die Logik mit festen Beispieltexten. «Laden» übernimmt ein Beispiel ins Textfeld.</p>
+      <div style="overflow-x:auto"><table id="testTabelle"></table></div>
+    </div>
+  </details>
+
+  <!-- Rechtsgrundlagen -->
+  <details>
+    <summary>§ Wie wird bewertet?</summary>
+    <div class="hinweis">
+      <p><strong>Grün «Glutenfrei (≤ 20 mg/kg)»:</strong> Glutenfrei-Hinweis oder Ähren-Symbol vorhanden, keine glutenhaltige Zutat ausserhalb der Ausnahmen und kein Spurenhinweis (Art. 41 LIV, SR 817.022.16).</p>
+      <p><strong>Gelb:</strong> «sehr geringer Glutengehalt» = höchstens 100 mg/kg, nicht glutenfrei (Art. 41 LIV).</p>
+      <p><strong>Rot:</strong> glutenhaltiger Begriff in der Zutatenliste, auch in zusammengesetzten Wörtern wie «Hartweizengriess»; ebenso «nicht glutenfrei».</p>
+      <p><strong>Orange:</strong> nur ein Spurenhinweis auf glutenhaltiges Getreide. Pflicht ist er erst, wenn mehr als 200 mg/kg Gluten möglich sind (Art. 11 Abs. 5 LIV). Fehlt er, ist das Produkt deshalb nicht automatisch glutenfrei.</p>
+      <p><strong>Grau:</strong> weniger als 30 Zeichen, kein Zutatenverzeichnis erkannt oder keine Glutenfrei-Deklaration.</p>
+      <p><strong>Ausnahmen</strong> (blau markiert, nicht glutenhaltig gewertet): Glukosesirup auf Weizen- oder Gerstenbasis inkl. Dextrose, Maltodextrin auf Weizenbasis (LIV Anhang 6 Ziff. 1, entspricht EU-Verordnung 1169/2011 Anhang II), glutenfreier Hafer, glutenfreie Weizenstärke.</p>
+      <p>Die App liest nur die Deklaration. Sie misst keinen Glutengehalt und erkennt keine Kreuzkontamination.</p>
+    </div>
+  </details>
+</main>
+
+<div id="pflicht">Hilfsmittel, ersetzt nicht das Lesen der Etikette</div>
+
+<script>
+// ==== LOGIK-START ====
+// Reine Bewertungslogik ohne Bildschirmzugriff (damit sie sich separat testen lässt).
+
+// Glutenhaltige Begriffe: [Suchwort, Getreide-Kategorie, Modus]
+// Modus 'teil'   = Treffer auch innerhalb zusammengesetzter Wörter (z. B. «Hartweizengriess»)
+// Modus 'anfang' = Wort beginnt mit dem Suchwort
+// Modus 'wort'   = ganzes Wort (für kurze Wörter in FR/IT/EN, um Fehltreffer zu vermeiden)
+const TERME = [
+  ['weizen','weizen','teil'],['dinkel','weizen','teil'],['emmer','weizen','anfang'],['einkorn','weizen','teil'],
+  ['kamut','weizen','teil'],['khorasan','weizen','teil'],['grünkern','weizen','teil'],['grunkern','weizen','teil'],
+  ['triticale','weizen','teil'],['seitan','weizen','teil'],['bulgur','weizen','teil'],['couscous','weizen','teil'],
+  ['paniermehl','weizen','teil'],['roggen','roggen','teil'],['gerste','gerste','teil'],['graupen','gerste','teil'],
+  ['malz','gerste','teil'],['hafer','hafer','teil'],['glutenhaltig','gluten','teil'],
+  // Französisch
+  ['blé','weizen','wort'],['ble','weizen','wort'],['froment','weizen','wort'],['épeautre','weizen','wort'],['epeautre','weizen','wort'],
+  ['seigle','roggen','wort'],['orge','gerste','wort'],['avoine','hafer','wort'],['malt','gerste','wort'],
+  // Italienisch
+  ['frumento','weizen','wort'],['grano','weizen','wort'],['farro','weizen','wort'],['segale','roggen','wort'],
+  ['orzo','gerste','wort'],['avena','hafer','wort'],['malto','gerste','wort'],
+  // Englisch
+  ['wheat','weizen','wort'],['spelt','weizen','wort'],['rye','roggen','wort'],['barley','gerste','wort'],
+  ['oats','hafer','wort'],['oat','hafer','wort'],
+  // Das Wort «Gluten» selbst, z. B. «Allergene: Gluten» oder «Kann Spuren von Gluten enthalten»
+  ['gluten','gluten','wort'],['glutine','gluten','wort']
+];
+// Wortteile, die einen Fehltreffer auslösen würden (Buchweizen ist glutenfrei, Schmalz ist kein Malz)
+const FEHLTREFFER = {weizen:['buchweizen'], malz:['schmalz'], hafer:['schafer','schäfer']};
+
+const R = (s,f='giu') => new RegExp(s,f);
+// Glutenfrei-Hinweise in vier Sprachen (inkl. Endungen wie «glutenfreie»)
+const GF = String.raw`(?:glutenfrei(?:e|er|es|en|em)?|gluten[\s-]?free|sans\s+gluten|senza\s+glutine|sin\s+gluten)`;
+// Zusatz nach einer Ausnahme-Zutat, z. B. «(Weizen)», «aus Weizen», «auf Weizenbasis», «de blé», «di frumento»
+const ZUSATZ = String.raw`(?:\s*\([^()]{0,60}\)|\s+(?:aus|auf|from|de|du|d['’]|di|da)\s*[\p{L}-]+(?:\s+(?:und|oder|and|or|et|ou|e|o)\s+[\p{L}-]+)?)?`;
+
+// Ausnahmen: Bereich + Getreide, das darin NICHT als glutenhaltig gilt (LIV Anhang 6 Ziff. 1)
+const AUSNAHMEN = [
+  {name:'Glukosesirup', erlaubt:['weizen','gerste'],
+   re:R(String.raw`(?:\p{L}*(?:glu[ck]os|glycos)\p{L}*(?:[\s-]+(?:fru[ck]tos\p{L}*|sirup|syrup))*|sirop\s+de\s+glucose(?:[\s-]+fructose)?|sciroppo\s+di\s+glucosio(?:[\s-]+fruttosio)?)`+ZUSATZ)},
+  {name:'Dextrose', erlaubt:['weizen'], re:R(String.raw`\p{L}*dextros\p{L}*`+ZUSATZ)},
+  {name:'Maltodextrin', erlaubt:['weizen'], re:R(String.raw`\p{L}*maltodextrin\p{L}*`+ZUSATZ)},
+  {name:'glutenfreier Hafer', erlaubt:['hafer'],
+   re:R(GF+String.raw`\s+\p{L}*(?:hafer|avoine|avena|oat)\p{L}*|\p{L}*(?:hafer|avoine|avena|oats?)\p{L}*(?:\s+(?:flocken|mehl))?\s*\(?\s*`+GF+String.raw`\s*\)?`)},
+  {name:'glutenfreie Weizenstärke', erlaubt:['weizen'],
+   re:R(GF+String.raw`\s+(?:weizenst[äa]rke|wheat\s+starch)|(?:weizenst[äa]rke|wheat\s+starch|amidon\s+de\s+bl[ée]|amido\s+di\s+frumento)\s*\(?\s*`+GF+String.raw`\s*\)?`)}
+];
+// Begriffe, die nur scheinbar Getreide enthalten (Buchweizen auf IT/FR)
+const KEIN_GETREIDE = R(String.raw`grano\s+saraceno|bl[ée]\s+noir`);
+const RE_GF = R(String.raw`(?<!\p{L})`+GF+String.raw`(?!\p{L})`);
+const RE_GERING = R(String.raw`sehr\s+geringe[rnms]?\s+glutengehalt|tr[èe]s\s+faible\s+teneur\s+en\s+gluten|contenuto\s+di\s+glutine\s+molto\s+basso|molto\s+basso\s+contenuto\s+di\s+glutine|very\s+low\s+gluten`);
+// Spurenhinweise (der Bereich reicht bis zum Satzende)
+const RE_SPUR = R(String.raw`(?<!\p{L})(?:kann\s+(?:auch\s+)?(?:spuren|[^.;\n]{0,80}?enthalten)|spuren\s+von|enth[äa]lt\s+m[öo]glicherweise|peut\s+contenir|traces?\s+(?:de|d['’]|éventuelles)|pu[òo]\s+contenere|tracce\s+di|may\s+contain|traces?\s+of|hergestellt\s+in\s+einem\s+betrieb|in\s+einem\s+betrieb\s+hergestellt|produit\s+dans\s+un\s+atelier|prodotto\s+in\s+uno\s+stabilimento|made\s+in\s+a\s+factory)`);
+const RE_SATZENDE = /\.|\n\s*\n|zutaten|ingr[ée]dient|allergen|n[äa]hrwert|valeurs|valori|nutrition/iu;
+const RE_ZUTATENLISTE = /zutaten|ingr[ée]dients?|ingredienti|ingredientes|zusammensetzung|composition|composizione/iu;
+const RE_VERNEINUNG = /(?:nicht|not|non|pas|kein\p{L}*)\s*$/iu;
+
+const KARTEN = {
+  gruen:'Glutenfrei (≤ 20 mg/kg)',
+  gelb:'Sehr geringer Glutengehalt (≤ 100 mg/kg) – nicht glutenfrei',
+  rot:'Enthält Gluten',
+  orange:'Spuren möglich – nicht glutenfrei',
+  grau:'Nicht beurteilbar'
+};
+
+// Alle Treffer eines regulären Ausdrucks als Bereiche sammeln
+function alleTreffer(re, text){
+  const liste=[]; re.lastIndex=0; let m;
+  while((m=re.exec(text))){
+    if(!m[0].length){re.lastIndex++;continue;}
+    liste.push({s:m.index,e:m.index+m[0].length,txt:m[0]});
+  }
+  return liste;
+}
+const innerhalb=(a,b)=>a.s>=b.s && a.e<=b.e;
+const ueberlappt=(a,b)=>a.s<b.e && b.s<a.e;
+
+// Hauptfunktion: bewertet einen Text und den Zustand des Ähren-Schalters
+function bewerte(text, aehre){
+  text = text || '';
+  const n = text.length;
+
+  // 1. Bereiche suchen
+  const ausnahmen = [];
+  AUSNAHMEN.forEach(a=>alleTreffer(a.re,text).forEach(t=>ausnahmen.push({...t,name:a.name,erlaubt:a.erlaubt})));
+  const keinGetreide = alleTreffer(KEIN_GETREIDE,text);
+  const gering = alleTreffer(RE_GERING,text);
+  const spuren = alleTreffer(RE_SPUR,text).map(t=>{
+    const rest = text.slice(t.e);
+    const m = rest.search(RE_SATZENDE);
+    const ende = Math.min(m===-1 ? n : t.e+m, t.s+200);
+    return {s:t.s, e:Math.max(ende,t.e), txt:text.slice(t.s,Math.max(ende,t.e))};
+  });
+  const hinweise = alleTreffer(RE_GF,text).map(t=>{
+    const davor = text.slice(Math.max(0,t.s-15),t.s);
+    return {...t, verneint:RE_VERNEINUNG.test(davor), inZutat:ausnahmen.some(a=>innerhalb(t,a))};
+  });
+
+  // 2. Wörter einzeln prüfen
+  const funde = [];
+  const reWort = /\p{L}+/gu; let m;
+  while((m=reWort.exec(text))){
+    const wort = m[0], klein = wort.toLowerCase();
+    const pos = {s:m.index, e:m.index+wort.length};
+    for(const [such,kat,modus] of TERME){
+      let pruef = klein;
+      (FEHLTREFFER[such]||[]).forEach(f=>{pruef = pruef.split(f).join('');});
+      const treffer = modus==='teil' ? pruef.includes(such) : modus==='anfang' ? pruef.startsWith(such) : pruef===such;
+      if(!treffer) continue;
+      if(keinGetreide.some(b=>innerhalb(pos,b))) break;
+      // «Gluten» als Teil eines Glutenfrei- oder Gering-Hinweises ignorieren
+      if(kat==='gluten' && (hinweise.some(h=>ueberlappt(pos,h)) || gering.some(g=>ueberlappt(pos,g)))) break;
+      let art='zutat', ausnahme=null;
+      const aus = ausnahmen.find(a=>innerhalb(pos,a) && a.erlaubt.includes(kat));
+      if(aus){art='ausnahme'; ausnahme=aus.name;}
+      else if(spuren.some(sp=>innerhalb(pos,sp))) art='spur';
+      funde.push({wort, kat, art, ausnahme, ...pos});
+      break;
+    }
+  }
+
+  // 3. Entscheidung
+  const zutaten = funde.filter(f=>f.art==='zutat');
+  const spurFunde = funde.filter(f=>f.art==='spur');
+  const gfHinweis = hinweise.some(h=>!h.verneint && !h.inZutat);
+  const verneint = hinweise.some(h=>h.verneint);
+  const geringHinweis = gering.length>0;
+  const glutenfrei = gfHinweis || !!aehre;
+  const zuKurz = text.trim().length < 30;
+  const hatListe = RE_ZUTATENLISTE.test(text) || (text.match(/,/g)||[]).length >= 3;
+  const quelle = gfHinweis && aehre ? 'Glutenfrei-Hinweis und Ähren-Symbol' : gfHinweis ? 'Glutenfrei-Hinweis' : 'Ähren-Symbol';
+
+  let farbe, grund;
+  if(zutaten.length){
+    farbe='rot';
+    grund = glutenfrei
+      ? `Glutenhaltige Zutat gefunden, obwohl ein ${quelle} vorhanden ist – widersprüchlich, Etikette genau prüfen.`
+      : 'Glutenhaltige Zutat im Zutatenverzeichnis gefunden.';
+  } else if(verneint){
+    farbe='rot'; grund='Das Produkt ist ausdrücklich als «nicht glutenfrei» bezeichnet.';
+  } else if(zuKurz){
+    farbe='grau'; grund='Weniger als 30 Zeichen Text erkannt – bitte Zutatenverzeichnis näher und schärfer fotografieren.';
+  } else if(!hatListe){
+    farbe='grau'; grund='Kein Zutatenverzeichnis erkannt – bitte die Zutatenliste fotografieren.';
+  } else if(spurFunde.length){
+    farbe='orange';
+    grund = (glutenfrei||geringHinweis)
+      ? 'Spurenhinweis auf glutenhaltiges Getreide trotz Glutenfrei- bzw. Gering-Angabe – widersprüchlich, nicht freigeben.'
+      : 'Nur ein Spurenhinweis auf glutenhaltiges Getreide gefunden (Pflicht ab möglichen 200 mg/kg, Art. 11 Abs. 5 LIV).';
+  } else if(geringHinweis){
+    farbe='gelb'; grund='Die Angabe «sehr geringer Glutengehalt» erlaubt bis 100 mg/kg und gilt nicht als glutenfrei (Art. 41 LIV).';
+  } else if(glutenfrei){
+    farbe='gruen'; grund=`${quelle} vorhanden und keine glutenhaltige Zutat ausserhalb der Ausnahmen gefunden.`;
+  } else {
+    farbe='grau'; grund='Keine glutenhaltige Zutat erkannt, aber nicht als glutenfrei deklariert.';
+  }
+  return {farbe, titel:KARTEN[farbe], grund, funde, hinweise, gering, spuren, ausnahmen, aehre:!!aehre};
+}
+
+// Liste der gefundenen Begriffe (ohne Doppelte)
+function begriffsListe(r){
+  const liste=[], gesehen=new Set();
+  const add=(text,art)=>{const k=art+'|'+text.toLowerCase();if(!gesehen.has(k)){gesehen.add(k);liste.push({text,art});}};
+  r.funde.forEach(f=>add(f.wort, f.art==='zutat'?'rot':f.art==='spur'?'spur':'aus'));
+  r.hinweise.forEach(h=>{ if(h.verneint) add('nicht '+h.txt,'rot'); else if(!h.inZutat) add(h.txt,'gf'); });
+  r.gering.forEach(g=>add(g.txt,'lo'));
+  if(r.aehre) add('Ähren-Symbol','gf');
+  return liste;
+}
+
+// Text mit markierten Fundstellen als HTML
+function markiereText(text, r){
+  const cls = new Array(text.length).fill('');
+  const setze=(b,c)=>{for(let i=b.s;i<b.e;i++)cls[i]=c;};
+  r.spuren.forEach(b=>setze(b,'m-spurbg'));
+  r.ausnahmen.forEach(b=>setze(b,'m-ausbg'));
+  r.hinweise.forEach(h=>setze(h, h.verneint?'m-neg':h.inZutat?'m-ausbg':'m-gf'));
+  r.gering.forEach(b=>setze(b,'m-lo'));
+  r.funde.forEach(f=>setze(f, f.art==='zutat'?'m-rot':f.art==='spur'?'m-spur':'m-aus'));
+  const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  let html='', i=0;
+  while(i<text.length){
+    let j=i; while(j<text.length && cls[j]===cls[i]) j++;
+    const teil=esc(text.slice(i,j));
+    html += cls[i] ? `<mark class="${cls[i]}">${teil}</mark>` : teil;
+    i=j;
+  }
+  return html;
+}
+
+// Beispieltexte für den Selbsttest: [Text, Ähre, erwartete Farbe, Beschreibung]
+const TESTS = [
+  ['Zutaten: Reismehl, Maisstärke, Zucker, Sonnenblumenöl, Salz. Glutenfrei.', false, 'gruen', 'Glutenfrei-Hinweis, keine Glutenquelle'],
+  ['Zutaten: Maisgriess, Zucker, Salz, Hefeextrakt. Sehr geringer Glutengehalt.', false, 'gelb', '«sehr geringer Glutengehalt»'],
+  ['Zutaten: Hartweizengriess, Wasser, Eier, Salz.', false, 'rot', 'Weizen im zusammengesetzten Wort'],
+  ['Zutaten: Reis, Zucker, Kakaobutter, Salz. Kann Spuren von Weizen und Gerste enthalten.', false, 'orange', 'nur Spurenhinweis'],
+  ['Zutaten: Kartoffeln, Sonnenblumenöl, Salz.', false, 'grau', 'keine Glutenquelle, aber nicht deklariert'],
+  ['Ingrédients: farine de blé, eau, sel, levure.', false, 'rot', 'Französisch «blé»'],
+  ['Zutaten: Glukosesirup (Weizen), Zucker, Maisstärke. Glutenfrei.', false, 'gruen', 'Ausnahme Glukosesirup'],
+  ['Zutaten: Maltodextrin (aus Weizen), Reis, Zucker. Glutenfrei', false, 'gruen', 'Ausnahme Maltodextrin'],
+  ['Zutaten: glutenfreie Haferflocken, Reismehl, Honig. Glutenfrei.', false, 'gruen', 'Ausnahme glutenfreier Hafer'],
+  ['Zutaten: Weizenstärke (glutenfrei), Zucker, Eier, Butter. Glutenfrei.', false, 'gruen', 'Ausnahme glutenfreie Weizenstärke'],
+  ['Zutaten: Buchweizenmehl, Reismehl, Salz. Glutenfrei.', false, 'gruen', 'Buchweizen ist kein Weizen'],
+  ['Zutaten: Dinkelmehl, Wasser, Salz, Hefe. Glutenfrei', false, 'rot', 'Widerspruch: Dinkel trotz Glutenfrei'],
+  ['Zutaten: Reismehl, Zucker, Salz, Gerstenmalzextrakt', false, 'rot', 'Gerstenmalzextrakt'],
+  ['Zutaten: Haferflocken, Zucker, Salz, Rapsöl', false, 'rot', 'Hafer ohne «glutenfrei»'],
+  ['Ingredienti: farina di riso, zucchero, sale. Senza glutine. Può contenere tracce di frumento.', false, 'orange', 'Glutenfrei + Spur = Widerspruch'],
+  ['Zutaten: Reismehl, Zucker, Maisstärke, Salz', true, 'gruen', 'Ähren-Schalter eingeschaltet'],
+  ['Zutaten: Reismehl, Schweineschmalz, Salz, Zucker', false, 'grau', 'Schmalz ist kein Malz'],
+  ['Zutaten: Reismehl, Zucker, Salz. Kann Spuren von Nüssen enthalten.', false, 'grau', 'Spurenhinweis ohne Getreide'],
+  ['Ingredients: rice, sugar, salt, cocoa. Contains: wheat.', false, 'rot', 'Englisch «wheat»'],
+  ['Zutaten: Mais, Salz', false, 'grau', 'weniger als 30 Zeichen'],
+  ['Zutaten: Reismehl, Zucker. Allergene: Gluten.', false, 'rot', 'Allergenangabe «Gluten»'],
+  ['Ingredienti: grano saraceno, riso, sale, zucchero. Senza glutine.', false, 'gruen', 'grano saraceno = Buchweizen']
+];
+// ==== LOGIK-ENDE ====
+
+// ===== Bedienung =====
+const $ = id => document.getElementById(id);
+let vorschauUrl = null, ocrWorker = null;
+
+// Ergebnis anzeigen
+function zeigeErgebnis(){
+  const text = $('text').value;
+  if(!text.trim()){ alert('Bitte zuerst ein Foto aufnehmen oder Zutaten eingeben.'); return; }
+  const r = bewerte(text, $('aehre').checked);
+  const karte = $('ergebnis');
+  karte.className = r.farbe; karte.style.display = 'block';
+  $('ergebnisTitel').textContent = r.titel;
+  $('ergebnisGrund').textContent = r.grund;
+  const begriffe = begriffsListe(r);
+  $('ergebnisBegriffe').textContent = begriffe.length ? 'Gefunden: ' + begriffe.map(b=>b.text).join(', ') : 'Gefunden: keine relevanten Begriffe';
+  $('fundText').innerHTML = markiereText(text, r);
+  $('fundKarte').style.display = 'block';
+  karte.scrollIntoView({behavior:'smooth', block:'start'});
+}
+
+// Fortschrittsbalken der Texterkennung
+const STUFEN = {
+  'loading tesseract core':'Texterkennung wird geladen',
+  'initializing tesseract':'Texterkennung wird gestartet',
+  'loading language traineddata':'Sprachdaten DE/FR/IT/EN werden geladen (nur beim ersten Mal länger)',
+  'initializing api':'Texterkennung wird vorbereitet',
+  'recognizing text':'Text wird gelesen'
+};
+function fortschritt(m){
+  const p = Math.round((m.progress||0)*100);
+  $('balkenFuellung').style.width = p + '%';
+  $('fortschrittText').textContent = (STUFEN[m.status] || m.status) + ' … ' + p + ' %';
+}
+
+// Foto für die Texterkennung aufbereiten: Grösse anpassen, Graustufen, mehr Kontrast
+function bereiteVor(datei){
+  return new Promise((ok, fehler)=>{
+    const bild = new Image(), url = URL.createObjectURL(datei);
+    bild.onload = ()=>{
+      const lang = Math.max(bild.width, bild.height);
+      const faktor = Math.min(2, Math.max(1200/lang, Math.min(1, 2200/lang)));
+      const w = Math.round(bild.width*faktor), h = Math.round(bild.height*faktor);
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const ctx = c.getContext('2d', {willReadFrequently:true});
+      ctx.drawImage(bild, 0, 0, w, h);
+      const d = ctx.getImageData(0, 0, w, h), px = d.data;
+      for(let i=0;i<px.length;i+=4){
+        const grau = 0.299*px[i] + 0.587*px[i+1] + 0.114*px[i+2];
+        px[i] = px[i+1] = px[i+2] = Math.max(0, Math.min(255, (grau-128)*1.3+128));
+      }
+      ctx.putImageData(d, 0, 0);
+      URL.revokeObjectURL(url);
+      ok(c);
+    };
+    bild.onerror = ()=>{ URL.revokeObjectURL(url); fehler(new Error('Bild konnte nicht geöffnet werden.')); };
+    bild.src = url;
+  });
+}
+
+// Foto verarbeiten: Vorschau, Texterkennung, Bewertung
+async function verarbeiteFoto(ereignis){
+  const datei = ereignis.target.files[0];
+  ereignis.target.value = '';                 // gleiche Datei erneut wählbar, nichts bleibt im Feld
+  if(!datei) return;
+  if(vorschauUrl) URL.revokeObjectURL(vorschauUrl);
+  vorschauUrl = URL.createObjectURL(datei);
+  $('vorschau').src = vorschauUrl; $('vorschau').style.display = 'block';
+  $('fortschritt').style.display = 'block';
+  fortschritt({status:'loading tesseract core', progress:0});
+  try{
+    if(!window.Tesseract) throw new Error('Tesseract.js wurde nicht geladen – Internetverbindung prüfen.');
+    const bild = await bereiteVor(datei);
+    // Der Worker wird nur einmal erstellt und danach wiederverwendet (schneller im Laden)
+    if(!ocrWorker) ocrWorker = await Tesseract.createWorker(['deu','fra','ita','eng'], 1, {logger:fortschritt});
+    const erg = await ocrWorker.recognize(bild);
+    $('text').value = (erg.data.text || '').trim();
+    $('balkenFuellung').style.width = '100%';
+    $('fortschrittText').textContent = 'Fertig – bitte Text mit der Packung vergleichen und bei Bedarf korrigieren.';
+    zeigeErgebnis();
+  }catch(e){
+    console.error(e);
+    ocrWorker = null;
+    $('fortschrittText').textContent = 'Texterkennung fehlgeschlagen: ' + (e.message || e) + ' Du kannst die Zutaten auch von Hand eingeben.';
+  }
+}
+
+function zuruecksetzen(){
+  if(vorschauUrl){ URL.revokeObjectURL(vorschauUrl); vorschauUrl = null; }
+  $('vorschau').removeAttribute('src'); $('vorschau').style.display = 'none';
+  $('fortschritt').style.display = 'none';
+  $('text').value = ''; $('aehre').checked = false;
+  $('ergebnis').style.display = 'none'; $('fundKarte').style.display = 'none';
+  $('produktInfo').textContent = '';
+}
+
+// ===== Zusatz: Barcode über Open Food Facts =====
+let leser = null;
+async function scanStarten(){
+  if(!window.ZXing){ $('scanStatus').textContent = 'Barcode-Bibliothek nicht geladen – Internetverbindung prüfen.'; return; }
+  try{
+    leser = new ZXing.BrowserMultiFormatReader();
+    $('kamera').style.display = 'block';
+    $('scanStatus').textContent = 'Kamera auf den Barcode richten …';
+    await leser.decodeFromVideoDevice(null, 'kamera', (treffer)=>{
+      if(treffer){ $('barcode').value = treffer.getText(); scanStoppen(); barcodeSuchen(); }
+    });
+  }catch(e){ $('scanStatus').textContent = 'Kein Kamerazugriff – Berechtigung prüfen oder Barcode eintippen.'; scanStoppen(); }
+}
+function scanStoppen(){
+  if(leser){ try{ leser.reset(); }catch(e){} leser = null; }
+  $('kamera').style.display = 'none';
+}
+async function barcodeSuchen(){
+  const code = $('barcode').value.trim();
+  if(!/^\d{8,14}$/.test(code)){ alert('Bitte einen Barcode mit 8 bis 14 Ziffern eingeben.'); return; }
+  $('produktInfo').textContent = 'Suche läuft …';
+  try{
+    const felder = 'product_name,brands,ingredients_text,ingredients_text_de,ingredients_text_fr,ingredients_text_it,ingredients_text_en,allergens_tags,traces_tags,labels_tags';
+    const antwort = await fetch('https://world.openfoodfacts.org/api/v2/product/' + code + '.json?fields=' + felder);
+    if(!antwort.ok) throw new Error('HTTP ' + antwort.status);
+    const daten = await antwort.json();
+    if(daten.status !== 1 || !daten.product){ $('produktInfo').textContent = 'Produkt nicht gefunden – bitte Zutatenliste fotografieren.'; return; }
+    const p = daten.product;
+    const zut = p.ingredients_text_de || p.ingredients_text_fr || p.ingredients_text_it || p.ingredients_text || p.ingredients_text_en || '';
+    const tags = a => (a || []).join(' ').toLowerCase();
+    // Datenbank-Kennzeichnungen in Text übersetzen, damit dieselbe Bewertung greift
+    let text = zut ? 'Zutaten: ' + zut + '\n' : '';
+    if(/gluten/.test(tags(p.allergens_tags))) text += 'Allergene: Gluten.\n';
+    if(/gluten|wheat|barley|rye|oat/.test(tags(p.traces_tags))) text += 'Kann Spuren von Gluten enthalten.\n';
+    const labels = tags(p.labels_tags);
+    if(/very-low-gluten|low-gluten/.test(labels)) text += 'Kennzeichnung: sehr geringer Glutengehalt.\n';
+    else if(/no-gluten|gluten-free|crossed-grain/.test(labels)) text += 'Kennzeichnung: glutenfrei.\n';
+    $('produktInfo').textContent = (p.product_name || 'Unbekanntes Produkt') + (p.brands ? ' – ' + p.brands : '') + ' · Angaben aus Open Food Facts, mit der Packung vergleichen.';
+    $('text').value = text.trim() || 'Keine Zutaten in der Datenbank.';
+    zeigeErgebnis();
+  }catch(e){ $('produktInfo').textContent = 'Suche fehlgeschlagen – Internetverbindung prüfen oder Zutatenliste fotografieren.'; }
+}
+
+// ===== Selbsttest-Tabelle =====
+function selbsttest(){
+  const namen = {gruen:'Grün', gelb:'Gelb', rot:'Rot', orange:'Orange', grau:'Grau'};
+  let html = '<tr><th>Beispieltext</th><th>Erwartet</th><th>Ergebnis</th><th></th></tr>';
+  TESTS.forEach(([t, aehre, soll, beschr], i)=>{
+    const ist = bewerte(t, aehre).farbe;
+    const esc = s => s.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+    html += `<tr><td>${esc(t)}${aehre?' <strong>[Ähre an]</strong>':''}<br><small>${esc(beschr)}</small></td><td>${namen[soll]}</td>`+
+            `<td class="${ist===soll?'ok':'fehler'}">${namen[ist]} ${ist===soll?'✓':'✗'}</td>`+
+            `<td><button class="hell" data-test="${i}">Laden</button></td></tr>`;
+  });
+  $('testTabelle').innerHTML = html;
+  $('testTabelle').addEventListener('click', e=>{
+    const i = e.target.dataset.test; if(i===undefined) return;
+    $('text').value = TESTS[i][0]; $('aehre').checked = TESTS[i][1]; zeigeErgebnis();
+  });
+}
+
+// ===== Ereignisse verbinden =====
+$('fotoKamera').addEventListener('change', verarbeiteFoto);
+$('fotoGalerie').addEventListener('change', verarbeiteFoto);
+$('neuPruefen').addEventListener('click', zeigeErgebnis);
+$('zuruecksetzen').addEventListener('click', zuruecksetzen);
+$('aehre').addEventListener('change', ()=>{ if($('text').value.trim()) zeigeErgebnis(); });
+$('scanStart').addEventListener('click', scanStarten);
+$('scanStopp').addEventListener('click', scanStoppen);
+$('barcodeSuchen').addEventListener('click', barcodeSuchen);
+$('barcodeBereich').addEventListener('toggle', e=>{ if(!e.target.open) scanStoppen(); });
+selbsttest();
+</script>
+</body>
+</html>
